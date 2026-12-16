@@ -1,0 +1,21 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build
+        run: |
+          unzip -oq '*.zip' -d app_src
+          cd "$(dirname "$(find app_src -name 'settings.gradle*' | head -n1)")"
+          if [ -f gradlew ]; then bash gradlew assembleDebug; else gradle assembleDebug; fi
+      - uses: actions/upload-artifact@v6
+        with:
+          name: FiT_YAR-apk
+          path: app_src/**/*.apk
