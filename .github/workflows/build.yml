@@ -16,6 +16,27 @@ jobs:
         run: |
           unzip -oq '*.zip' -d app_src
           cd "$(dirname "$(find app_src -name 'settings.gradle*' | head -n1)")"
+          cat > fix.py <<'EOF'
+          import re
+          log = open('build.log', errors='ignore').read()
+          pat = r'file://(\S+\.kt):(\d+):(\d+) The integer literal does not conform to the expected type Double'
+          found = {}
+          for p, l, c in re.findall(pat, log):
+              found.setdefault((p, int(l)), set()).add(int(c))
+          for (p, l), cols in found.items():
+              lines = open(p, encoding='utf-8').read().split('\n')
+              s = lines[l-1]
+              for c in sorted(cols, reverse=True):
+                  m = re.compile(r'-?\d[\d_]*').match(s, c-1)
+                  if m:
+                      s = s[:m.end()] + '.0' + s[m.end():]
+              lines[l-1] = s
+              open(p, 'w', encoding='utf-8').write('\n'.join(lines))
+          EOF
+          for i in 1 2 3; do
+            gradle assembleDebug 2>&1 | tee build.log
+            python3 fix.py
+          done
           gradle assembleDebug
       - uses: actions/upload-artifact@v6
         with:
