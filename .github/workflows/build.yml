@@ -16,27 +16,31 @@ jobs:
         run: |
           unzip -oq '*.zip' -d app_src
           cd "$(dirname "$(find app_src -name 'settings.gradle*' | head -n1)")"
-          cat > fix.py <<'EOF'
+          python3 - <<'EOF'
           import re
-          log = open('build.log', errors='ignore').read()
-          pat = r'file://(\S+\.kt):(\d+):(\d+) The integer literal does not conform to the expected type Double'
-          found = {}
-          for p, l, c in re.findall(pat, log):
-              found.setdefault((p, int(l)), set()).add(int(c))
-          for (p, l), cols in found.items():
-              lines = open(p, encoding='utf-8').read().split('\n')
-              s = lines[l-1]
-              for c in sorted(cols, reverse=True):
-                  m = re.compile(r'-?\d[\d_]*').match(s, c-1)
-                  if m:
-                      s = s[:m.end()] + '.0' + s[m.end():]
-              lines[l-1] = s
-              open(p, 'w', encoding='utf-8').write('\n'.join(lines))
+          base = 'app/src/main/java/com/m/fityar/'
+          def edit(name, old, new):
+              text = open(base + name, encoding='utf-8').read()
+              if old in text:
+                  open(base + name, 'w', encoding='utf-8').write(text.replace(old, new, 1))
+              else:
+                  print('skipped:', name, old)
+          edit('ui/i18n/Strings.kt', 'fun num(s: String): String\n',
+               'fun num(s: String): String\n    fun num(n: Int): String = num(n.toString())\n')
+          edit('ui/screens/CalculatorsScreen.kt', 'if (selected) GoldLight else RoyalBorderBrush',
+               'if (selected) androidx.compose.ui.graphics.SolidColor(GoldLight) else RoyalBorderBrush')
+          edit('ui/screens/ExtrasScreens.kt', 'else GoldDark.copy(alpha = 0.4f),',
+               'else androidx.compose.ui.graphics.SolidColor(GoldDark.copy(alpha = 0.4f)),')
+          edit('ui/screens/ExerciseDetailScreen.kt', 'import com.m.fityar.FitYarApp\n',
+               'import com.m.fityar.FitYarApp\nimport com.m.fityar.R\n')
+          edit('ui/screens/SettingsScreen.kt', 'com.m.fityar.ui.i18n.LocalLangSwitcher',
+               'com.m.fityar.ui.nav.LocalLangSwitcher')
+          path = base + 'data/seed/FoodsSeed.kt'
+          text = open(path, encoding='utf-8').read()
+          text = re.sub(r'(FoodCategory\.\w+)((?:\s*,\s*\d+(?:\.\d+)?){4})',
+                        lambda m: m[1] + re.sub(r'(?<![\d.])(\d+)(?![\d.])', r'\1.0', m[2]), text)
+          open(path, 'w', encoding='utf-8').write(text)
           EOF
-          for i in 1 2 3; do
-            gradle assembleDebug 2>&1 | tee build.log
-            python3 fix.py
-          done
           gradle assembleDebug
       - uses: actions/upload-artifact@v6
         with:
